@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState } from "react";
+import { validateContact } from "@/lib/contactValidation";
 import { motion } from "framer-motion";
 import { Send, Loader2, CheckCircle } from "lucide-react";
 
@@ -26,26 +27,19 @@ export default function ContactForm() {
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
-
-  const validate = () => {
-    const newErrors: Record<string, string> = {};
-
-    if (!formData.name.trim()) newErrors.name = "Name is required";
-    if (!formData.email.trim()) {
-      newErrors.email = "Email is required";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = "Invalid email address";
-    }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
-    if (isSubmitting || !validate()) return;
+    const form = e.currentTarget;
+    const { values, errors: nextErrors } = validateContact(formData);
     setSubmitError("");
+    setErrors(nextErrors);
+    const firstError = Object.keys(nextErrors)[0];
+    if (firstError) {
+      (form.elements.namedItem(firstError) as HTMLElement | null)?.focus();
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -53,18 +47,7 @@ export default function ContactForm() {
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-        name: formData.name,
-        email: formData.email,
-        company: formData.company,
-        phone: formData.phone,
-        website: formData.website,
-        business: formData.business,
-        automation: formData.automation,
-        interest: formData.interest,
-        projectSize: formData.projectSize,
-        timeline: formData.timeline,
-        }),
+        body: JSON.stringify(values),
       });
       const result = await response.json();
       if (!response.ok || !result.success) {
@@ -154,7 +137,7 @@ export default function ContactForm() {
 
   return (
     <motion.form
-      ref={formRef}
+      noValidate
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       onSubmit={handleSubmit}
@@ -200,6 +183,8 @@ export default function ContactForm() {
           <input
             type="text"
             id="company"
+            aria-invalid={Boolean(errors.company)}
+            aria-describedby={errors.company ? "company-error" : undefined}
             name="company"
             value={formData.company}
             onChange={handleChange}
@@ -209,6 +194,9 @@ export default function ContactForm() {
             onBlur={(e) => (e.target.style.borderColor = PRIMARY_DARK)}
             placeholder="Company Inc."
           />
+          {errors.company && (
+            <p id="company-error" className="mt-1 text-sm text-red-300">{errors.company}</p>
+          )}
         </div>
       </div>
 
@@ -246,6 +234,8 @@ export default function ContactForm() {
           <input
             type="tel"
             id="phone"
+            aria-invalid={Boolean(errors.phone)}
+            aria-describedby={errors.phone ? "phone-error" : undefined}
             name="phone"
             value={formData.phone}
             onChange={handleChange}
@@ -255,6 +245,9 @@ export default function ContactForm() {
             onBlur={(e) => (e.target.style.borderColor = PRIMARY_DARK)}
             placeholder="+1 (555) 123-4567"
           />
+          {errors.phone && (
+            <p id="phone-error" className="mt-1 text-sm text-red-300">{errors.phone}</p>
+          )}
         </div>
       </div>
 
@@ -265,6 +258,8 @@ export default function ContactForm() {
         <input
           type="url"
           id="website"
+          aria-invalid={Boolean(errors.website)}
+          aria-describedby={errors.website ? "website-error" : undefined}
           name="website"
           value={formData.website}
           onChange={handleChange}
@@ -274,6 +269,9 @@ export default function ContactForm() {
           onBlur={(e) => (e.target.style.borderColor = PRIMARY_DARK)}
           placeholder="https://company.com"
         />
+        {errors.website && (
+          <p id="website-error" className="mt-1 text-sm text-red-300">{errors.website}</p>
+        )}
       </div>
 
       <div>
@@ -282,6 +280,8 @@ export default function ContactForm() {
         </label>
         <textarea
           id="business"
+          aria-invalid={Boolean(errors.business)}
+          aria-describedby={errors.business ? "business-error" : undefined}
           name="business"
           value={formData.business}
           onChange={handleChange}
@@ -292,6 +292,9 @@ export default function ContactForm() {
           onBlur={(e) => (e.target.style.borderColor = PRIMARY_DARK)}
           placeholder="We provide..."
         />
+        {errors.business && (
+          <p id="business-error" className="mt-1 text-sm text-red-300">{errors.business}</p>
+        )}
       </div>
 
       <div>
@@ -303,6 +306,8 @@ export default function ContactForm() {
         </label>
         <textarea
           id="automation"
+          aria-invalid={Boolean(errors.automation)}
+          aria-describedby={errors.automation ? "automation-error" : undefined}
           name="automation"
           value={formData.automation}
           onChange={handleChange}
@@ -313,6 +318,9 @@ export default function ContactForm() {
           onBlur={(e) => (e.target.style.borderColor = PRIMARY_DARK)}
           placeholder="We want to automate..."
         />
+        {errors.automation && (
+          <p id="automation-error" className="mt-1 text-sm text-red-300">{errors.automation}</p>
+        )}
       </div>
 
       <div className="grid sm:grid-cols-2 gap-6">

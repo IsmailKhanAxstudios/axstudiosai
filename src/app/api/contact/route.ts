@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { contactFields, validateContact } from "@/lib/contactValidation";
 import { privilegedSupabase } from "@/lib/supabaseServer";
 
 export async function POST(request: Request) {
@@ -13,33 +14,12 @@ export async function POST(request: Request) {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ success: false, message: "Invalid form data" }, { status: 400 });
     }
-    const input = body as Record<string, unknown>;
-    const fields = ["name", "email", "company", "phone", "website", "linkedin", "instagram", "x", "business", "automation", "projectSize", "timeline", "interest"];
-    for (const field of fields) {
-      const value = input[field];
-      if (value !== undefined && (typeof value !== "string" || value.length > 5000)) {
-        return NextResponse.json({ success: false, message: "Invalid or oversized form field" }, { status: 400 });
-      }
+    const { values: input, errors } = validateContact(body as Record<string, unknown>);
+    const message = Object.values(errors)[0];
+    if (message) {
+      return NextResponse.json({ success: false, message }, { status: 400 });
     }
-    for (const field of ["name", "email"]) {
-      if (typeof input[field] !== "string" || !(input[field] as string).trim()) {
-        return NextResponse.json({ success: false, message: "Required fields are missing" }, { status: 400 });
-      }
-    }
-    const replyTo = (input.email as string).trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo) || /[\r\n]/.test(replyTo)) {
-      return NextResponse.json({ success: false, message: "Invalid email address" }, { status: 400 });
-    }
-    const submittedName = (input.name as string).trim();
-    if (submittedName.length > 150 || replyTo.length > 254) {
-      return NextResponse.json({ success: false, message: "Name or email address is too long" }, { status: 400 });
-    }
-    if (input.website) {
-      try {
-        const url = new URL(input.website as string);
-        if (!["https:", "http:"].includes(url.protocol)) throw new Error();
-      } catch { return NextResponse.json({ success: false, message: "Invalid website URL" }, { status: 400 }); }
-    }
+    const { name: submittedName, email: replyTo } = input;
     const database = privilegedSupabase();
     if (!database) {
       console.error("Contact database is not configured");
@@ -64,7 +44,7 @@ export async function POST(request: Request) {
     submissionSaved = true;
 
     const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
-    const safe = Object.fromEntries(fields.map(field => [field, escapeHtml(((input[field] as string) || "").trim())]));
+    const safe = Object.fromEntries(contactFields.map(field => [field, escapeHtml(input[field])]));
     if (!receiver || !apiKey) {
       console.error("Contact email provider is not configured");
       return NextResponse.json({ success: true, message: "Your request was received." });

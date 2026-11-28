@@ -5,7 +5,7 @@ import { parseBlogArticle } from '@/lib/blogArticle';
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { publish, updatePost } from "@/app/admin/actions";
 import type { EditablePost } from "@/lib/blogStore";
 
@@ -33,7 +33,15 @@ export default function BlogEditor({ categories, post }: { categories: string[];
 
   const [original] = useState(() => parseBlogArticle(post?.content ?? ""));
   const [content, setContent] = useState(original.body);
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState<FormData | null>(null);
+  const [coverUrl, setCoverUrl] = useState("");
+  useEffect(() => {
+    if (coverUrl) return () => URL.revokeObjectURL(coverUrl);
+  }, [coverUrl]);
+
+  const previewText = (key: string) => String(preview?.get(key) ?? "").trim();
+  const previewTags = previewText("tags").split(",").map((tag) => tag.trim()).filter(Boolean);
+  const previewImage = coverUrl || post?.imageUrl;
   const contentField = useRef<HTMLTextAreaElement>(null);
 
   function insertFormat([, prefix, placeholder, suffix]: typeof formats[number]) {
@@ -148,23 +156,70 @@ export default function BlogEditor({ categories, post }: { categories: string[];
                 {format[0]}
               </button>
             ))}
-            <button type="button" aria-pressed={preview} onClick={() => setPreview(!preview)} className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium hover:bg-field">
-              Preview
-            </button>
           </div>
           <textarea id="blog-content" ref={contentField} name="content" rows={12} required maxLength={40000} value={content} onChange={(event) => setContent(event.target.value)} className={field} />
           <p className="text-xs text-secondary-text">Select text and choose a formatting option, or write directly in Markdown.</p>
-          {preview && <div className="rounded-xl border border-line p-4" aria-label="Article preview"><ArticleBody content={content} /></div>}
         </div>
 
       </fieldset>
       {error && <p role="alert" className="mt-4 text-sm text-[rgb(var(--accent-text))]">{error}</p>}
       <div className="mt-6 flex flex-wrap items-center gap-4">
+        <button
+          type="button"
+          disabled={pending}
+          aria-expanded={Boolean(preview)}
+          aria-controls="blog-preview"
+          onClick={(event) => {
+            const form = event.currentTarget.form;
+            if (preview || !form) {
+              setPreview(null);
+              setCoverUrl("");
+              return;
+            }
+            const draft = new FormData(form);
+            const cover = draft.get("cover");
+            if (cover instanceof File && cover.size > 0 && cover.size <= 3 * 1024 * 1024 &&
+                ["image/jpeg", "image/png", "image/webp"].includes(cover.type)) {
+              setCoverUrl(URL.createObjectURL(cover));
+            }
+            setPreview(draft);
+          }}
+          className="rounded-full border border-line px-5 py-3 text-sm font-semibold hover:bg-field"
+        >
+          {preview ? "Close preview" : "Preview article"}
+        </button>
         <button type="submit" disabled={pending} className="rounded-full bg-[rgb(var(--primary))] px-5 py-3 text-sm font-semibold text-[#24100b] disabled:opacity-60">
           {pending ? "Saving…" : post ? "Save changes" : "Publish article"}
         </button>
         <Link href="/admin" className="text-sm text-secondary-text hover:text-foreground">Cancel</Link>
       </div>
+      <section id="blog-preview" hidden={!preview} aria-labelledby="blog-preview-title" className="mt-8 border-t border-line pt-6">
+        {preview && (
+          <>
+            <h2 id="blog-preview-title" className="text-sm font-semibold text-secondary-text">Unpublished article preview</h2>
+            <article className="mx-auto mt-4 max-w-3xl break-words">
+              <header className="border-b border-foreground/10 pb-8">
+                <p className="text-sm font-semibold uppercase tracking-widest text-[rgb(var(--accent-text))]">{previewText("category")}</p>
+                <h3 className="mt-3 text-3xl font-bold text-foreground sm:text-5xl">{previewText("title") || "Untitled article"}</h3>
+                <p className="mt-4 text-lg leading-relaxed text-secondary-text">{previewText("summary")}</p>
+                {previewText("eventDate") && <p className="mt-4 text-sm">Event date <time dateTime={previewText("eventDate")}>{previewText("eventDate")}</time></p>}
+                <p className="mt-4 text-sm text-secondary-text">{previewText("author") || "AxStudios"}</p>
+              </header>
+              {previewImage && (
+                <div className="relative mt-8 aspect-video overflow-hidden rounded-2xl border border-foreground/10 bg-field">
+                  <Image src={previewImage} unoptimized={Boolean(coverUrl) || previewImage.startsWith("https://")} alt={previewText("imageAlt") || post?.imageAlt || ""} fill sizes="(min-width: 768px) 720px, 100vw" className="object-cover" />
+                </div>
+              )}
+              <div className="pt-8"><ArticleBody content={previewText("content")} /></div>
+              {previewTags.length > 0 && (
+                <ul aria-label="Article tags" className="mt-8 flex flex-wrap gap-2">
+                  {previewTags.map((tag, index) => <li key={index} className="rounded-full border border-line px-3 py-1 text-sm text-secondary-text">{tag}</li>)}
+                </ul>
+              )}
+            </article>
+          </>
+        )}
+      </section>
     </form>
   );
 }
