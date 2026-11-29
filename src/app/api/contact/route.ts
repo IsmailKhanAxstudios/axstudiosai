@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { contactFields, validateContact } from "@/lib/contactValidation";
@@ -6,6 +7,17 @@ import { privilegedSupabase } from "@/lib/supabaseServer";
 export async function POST(request: Request) {
   let submissionSaved = false;
   try {
+    const authorization = request.headers.get("authorization");
+    const source = authorization === null ? "axstudios" : "domiumpro";
+    if (source === "domiumpro") {
+      const token = process.env.DOMIUMPRO_CONTACT_TOKEN;
+      const expected = Buffer.from(token ? "Bearer " + token : "");
+      const provided = Buffer.from(authorization ?? "");
+      if (!token || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+        return NextResponse.json({ success: false, message: "Invalid contact integration credentials." }, { status: 401 });
+      }
+    }
+
     const receiver = process.env.CONTACT_RECEIVER_EMAIL;
     const apiKey = process.env.RESEND_API_KEY;
     let body: unknown;
@@ -26,6 +38,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: "Contact submissions are temporarily unavailable. Please email contact@axstudios.tech." }, { status: 503 });
     }
     const { error: databaseError } = await database.from("contact_submissions").insert({
+      source,
       name: submittedName,
       email: replyTo,
       company: input.company || null,
@@ -73,12 +86,13 @@ export async function POST(request: Request) {
     // 1. INTERNAL EMAIL — AX STUDIOS
     // ============================================================
 
+    const sourceLabel = source === "domiumpro" ? "DomiumPro" : "AxStudios";
     const { error: companyError } = await resend.emails.send(
       {
         from: sender,
         to: [receiver],
         replyTo,
-        subject: `New Lead — ${name}${company ? ` from ${company}` : ""}`,
+        subject: `New Lead [${sourceLabel}] — ${name}${company ? ` from ${company}` : ""}`,
         html: `
 <!DOCTYPE html>
 <html>
@@ -429,6 +443,10 @@ export async function POST(request: Request) {
           message: "Your request was received, but email notification could not be sent.",
         },
       );
+    }
+
+    if (source === "domiumpro") {
+      return NextResponse.json({ success: true, message: "Your request was received." });
     }
 
     // ============================================================

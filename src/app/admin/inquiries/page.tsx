@@ -11,7 +11,7 @@ export default async function InquiriesPage() {
   if (!(await hasAdminSession())) redirect("/admin/login");
   const client = await sessionSupabase();
   const result = await client?.from("contact_submissions")
-    .select("id,name,email,company,phone,website,business,automation,interest,project_size,timeline,created_at")
+    .select("id,name,email,company,phone,website,business,automation,interest,project_size,timeline,created_at,source")
     .order("created_at", { ascending: false }).limit(100);
 
   return (
@@ -31,7 +31,12 @@ export default async function InquiriesPage() {
             {result.data.map((inquiry) => (
               <li key={inquiry.id} className="p-5">
                 <details>
-                  <summary className="cursor-pointer break-words font-medium">{inquiry.name} · {inquiry.email}</summary>
+                  <summary className="cursor-pointer break-words font-medium">
+                    {inquiry.name} · {inquiry.email}
+                    <span className="ml-2 inline-block rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-secondary-text">
+                      {inquiry.source === "domiumpro" ? "DomiumPro" : "AxStudios"}
+                    </span>
+                  </summary>
                   <p className="mt-2 text-sm text-secondary-text"><time dateTime={inquiry.created_at}>{new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(inquiry.created_at))}</time></p>
                   <dl className="mt-4 space-y-3 text-sm">
                     {[
